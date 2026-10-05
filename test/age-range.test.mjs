@@ -1,14 +1,14 @@
 /**
- * Authors' age range, 6 to 17 , contract test.
+ * Authors' age range, 5 to 17 , contract test.
  *
  *   node --test test/age-range.test.mjs
  *
  * The range lives in four places that must agree: the age chips in
  * index.html, the browser check and the Q&A bracket switch in intake.js, and
- * the server gate in functions/api/submit.js. It was 7 to 15 until 2026-09-10.
+ * the server gate in functions/api/submit.js. It was 7 to 15 until 2026-09-10, 6 to 17 until 2026-10-05.
  *
  * What it is defending:
- *   , the server accepts 6 and 17 on the FULL form and refuses 5 and 18
+ *   , the server accepts 5 and 17 on the FULL form and refuses 4 and 18
  *   , every age the form offers lands in a Q&A bracket. ageGroup() returning
  *     null does not raise an error: it hides every question set, so a child
  *     outside the old range would have submitted with no answers at all
@@ -25,7 +25,7 @@ import { onRequestPost } from '../functions/api/submit.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
-const MIN = 6;
+const MIN = 5;
 const MAX = 17;
 
 // Mirror of intake.js LABELS for the fields the full form requires (same set as
@@ -95,7 +95,7 @@ const ageGroup = (() => {
 
 const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
-describe('authors age range 6 to 17', () => {
+describe('authors age range 5 to 17', () => {
 
   test('the full form accepts the youngest and oldest ages in range', async () => {
     for (const age of [MIN, MAX]){
@@ -119,7 +119,7 @@ describe('authors age range 6 to 17', () => {
     }
     assert.equal(ageGroup(MIN - 1), null);
     assert.equal(ageGroup(MAX + 1), null);
-    assert.equal(ageGroup(6), 'early');
+    assert.equal(ageGroup(5), 'early');
     assert.equal(ageGroup(9), 'early');
     assert.equal(ageGroup(10), 'mid');
     assert.equal(ageGroup(12), 'mid');

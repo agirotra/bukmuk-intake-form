@@ -216,9 +216,9 @@ function validateOnServer(payload, { hasStoryFile = false } = {}){
   for (const k of reqStr){
     if (!String(r[k] || '').trim()) errors.push(`missing: ${k}`);
   }
-  // The authors' programme is for ages 6 to 17, and the full form holds that
-  // line. It was 7 to 15 until 2026-09-10; the floor had already refused a
-  // real family whose author was 6, who picked 7 because 6 was not offered.
+  // The authors' programme is for ages 5 to 17, and the full form holds that
+  // line. It was 7 to 15 until 2026-09-10, then 6 to 17 until 2026-10-05; each
+  // floor refused a real family whose author was one year under it.
   // (Named in the private editor repo, not here: this repository is public
   // and its files are served from the live site.) The editor's importer
   // (scripts/import-submissions.js) validates the same range and must move
@@ -228,7 +228,7 @@ function validateOnServer(payload, { hasStoryFile = false } = {}){
   // already working with, and the only thing it needs to be sure of is that
   // the author is a minor, which is why a guardian is signing.
   const age = parseInt(String(r.authorAge || ''), 10);
-  const [minAge, maxAge] = consentOnly ? [1, 17] : [6, 17];
+  const [minAge, maxAge] = consentOnly ? [1, 17] : [5, 17];
   if (!Number.isInteger(age) || age < minAge || age > maxAge){
     errors.push(`authorAge must be ${minAge}-${maxAge}`);
   }
