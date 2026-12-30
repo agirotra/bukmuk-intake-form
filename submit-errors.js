@@ -61,7 +61,7 @@
     if (/^pen name/.test(d)) return 'Please type the pen name.';
     if (/^consentPublish/.test(d)) return 'Please tick the permission to publish.';
     if (/agreement/i.test(d)) return 'Please tick the box to accept the Young Author Agreement. If you cannot see it, reload the page.';
-    if (/assent/.test(d)) return 'The author needs to say yes to publishing the story.';
+    if (/assent/i.test(d)) return 'The author needs to say yes to publishing the story.';
     return '';
   }
 
@@ -69,10 +69,12 @@
   // '' when it is a fault of ours and trying again may help.
   function reasonFrom(status, body){
     if (status === 413) return 'The photo and files are too big to send together. Please remove one, send the form, and ' + HELP + ' with it.';
-    if (status < 400 || status >= 500) return '';
+    // 408 and 429 are a slow line or a busy server: trying again can work.
+    if (status < 400 || status >= 500 || status === 408 || status === 429) return '';
     var j = {};
     try { j = JSON.parse(body) || {}; } catch (e) {}
     var error = String(j.error || '');
+    if (error === 'invalid multipart') return '';   // cut off on the way: retry
     if (/must be JPEG/.test(error)){
       var drawing = /^authorArtwork/.test(error);
       return 'We could not open the ' + (drawing ? 'drawing' : 'photo') + ' you attached. Please remove it, or choose a JPG or PNG, and send again. You can also ' + HELP + ' with it.';
@@ -93,8 +95,20 @@
   // its hold on a picked file (moved, edited, or still in the cloud), and the
   // send then fails exactly like a lost connection.
   function unreadable(files){
+    // One byte is enough: the browser checks the file is still the one picked
+    // before it reads any of it. FileReader, because older iPhones lack
+    // file.arrayBuffer. A slow read counts as readable, so the parent is never
+    // left waiting for the message.
     return Promise.all((files || []).filter(Boolean).map(function (f) {
-      return f.arrayBuffer().then(function () { return null; }, function () { return f.name || 'a file'; });
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(null); }, 3000);
+        try {
+          var r = new FileReader();
+          r.onload = function () { resolve(null); };
+          r.onerror = function () { resolve(f.name || 'a file'); };
+          r.readAsArrayBuffer(f.slice(0, 1));
+        } catch (e) { resolve(null); }
+      });
     })).then(function (names) { return names.filter(Boolean); });
   }
   function unreadableText(names){

@@ -91,12 +91,19 @@ describe('submit errors say why', () => {
     assert.match(E.reasonFrom(413, ''), /too big/);
     assert.equal(E.reasonFrom(500, '{"error":"persistence failed"}'), '');
     assert.equal(E.reasonFrom(503, ''), '');
+    assert.equal(E.reasonFrom(429, ''), '');
+    assert.equal(E.reasonFrom(408, ''), '');
+    assert.equal(E.reasonFrom(400, '{"error":"invalid multipart"}'), '');
+    assert.match(E.reasonFrom(400, '{"details":["childAssent missing"]}'), /say yes/);
   });
 
   test('a file the phone has let go of is named', async () => {
-    const good = { name: 'ok.jpg', arrayBuffer: async () => new ArrayBuffer(1) };
-    const gone = { name: 'gone.jpg', arrayBuffer: async () => { throw new Error('NotReadableError'); } };
-    assert.deepEqual([...await E.unreadable([null, good, gone])], ['gone.jpg']);
+    ctx.FileReader = class { readAsArrayBuffer(f){ queueMicrotask(() => f.gone ? this.onerror() : this.onload()); } };
+    ctx.setTimeout = (fn, ms) => setTimeout(fn, ms).unref();
+    const file = (name, gone) => ({ name, slice: () => ({ gone }) });
+    assert.deepEqual([...await E.unreadable([null, file('ok.jpg'), file('gone.jpg', true)])], ['gone.jpg']);
+    delete ctx.FileReader;
+    assert.deepEqual([...await E.unreadable([file('ok.jpg')])], [], 'no FileReader must not throw');
     assert.match(E.unreadableText(['gone.jpg']), /gone\.jpg/);
   });
 
@@ -108,6 +115,33 @@ describe('submit errors say why', () => {
       assert.match(read(script), /reasonFrom\(res\.status/, script);
     }
     assert.match(read('intake.js'), /'authorPhoto', \{ reject: ERR\.imageRejection \}/);
+  });
+
+  // The page itself, run without the helper. Any DOM call is answered by a
+  // stand-in, so what is proved is that start-up reaches the submit handler.
+  for (const script of ['intake.js', 'consent.js']){
+    test(`${script} still starts, and takes over Send, when submit-errors.js did not load`, () => {
+      const listened = [];
+      const node = () => new Proxy(function(){}, {
+        get: (_t, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function*(){}
+          : k === 'length' ? 0 : k === 'value' ? '' : k === 'addEventListener' ? (ev) => listened.push(ev) : node(),
+        apply: () => node(), set: () => true,
+      });
+      const document = new Proxy({}, { get: (_t, k) => k === 'querySelectorAll' ? () => [] : k === 'addEventListener' ? () => {} : () => node() });
+      const clauses = {}; vm.runInNewContext(read('consent-clauses.js'), { window: clauses });
+      const window = { BUKMUK_CONSENT: clauses.BUKMUK_CONSENT, location: { search: '' }, addEventListener(){} };
+      vm.runInNewContext(read(script), { window, document, URLSearchParams, CSS: { escape: String },
+        localStorage: { getItem: () => null, setItem(){} }, console: { log(){}, warn(){}, error(){} },
+        setTimeout: () => 0, clearTimeout(){}, setInterval: () => 0, clearInterval(){} });
+      assert.ok(listened.includes('submit'), 'the submit handler never attached');
+    });
+  }
+
+  test('a page whose script never loaded cannot submit natively', () => {
+    for (const [page, id] of [['index.html', 'intakeForm'], ['index.html', 'guardianForm'], ['consent.html', 'consentForm']]){
+      const tag = read(page).match(new RegExp(`<form id="${id}"[^>]*>`))[0];
+      assert.match(tag, /onsubmit="[^"]*return false"/, id);
+    }
   });
 
   test('no long dashes in anything a parent reads', () => {

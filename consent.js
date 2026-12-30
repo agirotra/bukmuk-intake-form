@@ -190,6 +190,13 @@
   // functions/api/submit.js. If this passes, the server accepts it.
   var MAX_FILE_BYTES = 15 * 1024 * 1024;
 
+  // submit-errors.js only improves messages, so signing must work without it.
+  // The stand-in accepts any photo and leaves the judging to the server.
+  var ERR = window.BUKMUK_ERRORS || {
+    imageExtOf: function () { return 'jpg'; }, imageRejection: function () { return null; },
+    reasonFrom: function () { return ''; }, unreadable: function () { return Promise.resolve([]); }, unreadableText: function () { return ''; },
+  };
+
   function fieldOf(el){ return el ? el.closest('.field') : null; }
 
   function validate(){
@@ -252,7 +259,7 @@
     var photoEl = form.elements['authorPhoto'];
     var photoFile = photoEl && photoEl.files && photoEl.files[0];
     if (photoFile){
-      if (!window.BUKMUK_ERRORS.imageExtOf(photoFile) || photoFile.size > MAX_FILE_BYTES){
+      if (!ERR.imageExtOf(photoFile) || photoFile.size > MAX_FILE_BYTES){
         flag(photoEl);
       } else ok(photoEl);
     }
@@ -368,10 +375,11 @@
     var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var MAX_ATTEMPTS = 3;
 
+    var photoFile = null;
     try {
       var photoEl = form.elements['authorPhoto'];
       var wantsPhoto = (photoBox && photoBox.checked) || (promoBox && promoBox.checked);
-      var photoFile = (wantsPhoto && photoEl && photoEl.files) ? photoEl.files[0] : null;
+      photoFile = (wantsPhoto && photoEl && photoEl.files) ? photoEl.files[0] : null;
 
       var res;
       for (var attempt = 1; attempt <= MAX_ATTEMPTS; attempt++){
@@ -406,7 +414,7 @@
             ? 'This link is missing its access code. Please use the exact link we sent you, or write to helpdesk@bukmuk.com.'
             : 'This link is not valid any more. Please write to helpdesk@bukmuk.com and we will send you a fresh one.');
         }
-        throw new Error(window.BUKMUK_ERRORS.reasonFrom(res.status, t)
+        throw new Error(ERR.reasonFrom(res.status, t)
           || 'We could not save that just now. Please try again in a minute.');
       }
 
@@ -419,9 +427,8 @@
       // A dropped connection and a photo the phone has let go of both arrive
       // here as a TypeError reading "Failed to fetch". Say which one it is.
       if (err && err.name === 'TypeError'){
-        var picked = form.elements['authorPhoto'];
-        var lost = await window.BUKMUK_ERRORS.unreadable([picked && picked.files && picked.files[0]]);
-        msg = lost.length ? window.BUKMUK_ERRORS.unreadableText(lost)
+        var lost = await ERR.unreadable([photoFile]);
+        msg = lost.length ? ERR.unreadableText(lost)
           : 'The connection dropped. Please check your internet and try again.';
       }
       submitError.textContent = msg + ' If it keeps happening, WhatsApp us on +91 81302 86286 and we will take it down by hand.';

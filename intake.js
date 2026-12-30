@@ -176,7 +176,13 @@
       ? 'We cannot read that story file: ' + known + ', then attach it again.'
       : 'The story file needs to be a .docx, .pdf, .txt or .md document.';
   }
-  const ERR = window.BUKMUK_ERRORS;   // submit-errors.js, loaded before this file
+  // submit-errors.js, loaded before this file. It only improves messages, so
+  // the form must work without it: on a weak connection one script can fail
+  // alone. The stand-in accepts any photo and leaves the judging to the server.
+  const ERR = window.BUKMUK_ERRORS || {
+    imageExtOf: () => 'jpg', imageRejection: () => null,
+    reasonFrom: () => '', unreadable: async () => [], unreadableText: () => '',
+  };
   let saveTimer = null;
   let submitted = false;
 
