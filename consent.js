@@ -197,6 +197,17 @@
     reasonFrom: function () { return ''; }, unreadable: function () { return Promise.resolve([]); }, unreadableText: function () { return ''; },
   };
 
+  // Refuse a photo we cannot use the moment it is picked, not after Send.
+  // Reading its size here also pins the file, so one deleted later is noticed.
+  var photoInput = form.elements['authorPhoto'];
+  if (photoInput) photoInput.addEventListener('change', function () {
+    var f = photoInput.files && photoInput.files[0];
+    var why = !f ? null
+      : f.size > MAX_FILE_BYTES ? 'That photo is over 15 MB. Please pick a smaller one, or send it to us on WhatsApp.'
+      : ERR.imageRejection(f);
+    if (why){ alert(why); photoInput.value = ''; }
+  });
+
   function fieldOf(el){ return el ? el.closest('.field') : null; }
 
   function validate(){
@@ -431,7 +442,8 @@
         msg = lost.length ? ERR.unreadableText(lost)
           : 'The connection dropped. Please check your internet and try again.';
       }
-      submitError.textContent = msg + ' If it keeps happening, WhatsApp us on +91 81302 86286 and we will take it down by hand.';
+      submitError.textContent = /WhatsApp/.test(msg) ? msg
+        : msg + ' If it keeps happening, WhatsApp us on +91 81302 86286 and we will take it down by hand.';
       submitBtn.removeAttribute('aria-busy');
       submitBtn.textContent = 'Sign and send →';
     } finally {

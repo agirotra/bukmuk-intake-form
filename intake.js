@@ -961,6 +961,14 @@
       clearInterval(counterTimer);
       clearTimeout(timeoutTimer);
       log('submit failed:', err && err.message);
+      // The button stays busy until there is a message to show, so nobody
+      // presses it again into a silent page.
+      const isTimeout = err && err.name === 'AbortError';
+      let reason = (err && err.reason) || '';
+      if (!reason && !isTimeout && !(err && err.userFacing)){
+        const lost = await ERR.unreadable([fileBlobs.authorPhoto, fileBlobs.storyFile, ...fileBlobs.authorArtwork]);
+        if (lost.length) reason = ERR.unreadableText(lost);
+      }
       submitBtn.removeAttribute('aria-busy');
       submitBtn.textContent = 'Send to Bukmuk →';
       // A clear, user-facing reason (e.g. wrong workshop code) , show it as-is
@@ -976,14 +984,8 @@
         setSaveTag('error', 'Check your workshop code');
         return;
       }
-      const isTimeout = err && err.name === 'AbortError';
       // Say the real reason when there is one. "Try again" is only for the
       // failures where trying again can work.
-      let reason = (err && err.reason) || '';
-      if (!reason && !isTimeout){
-        const lost = await ERR.unreadable([fileBlobs.authorPhoto, fileBlobs.storyFile, ...fileBlobs.authorArtwork]);
-        if (lost.length) reason = ERR.unreadableText(lost);
-      }
       if (reason){
         submitError.textContent = reason + ' Your typed answers are still saved in this browser.';
         submitError.style.color = 'var(--err)';

@@ -102,6 +102,8 @@ describe('submit errors say why', () => {
     ctx.setTimeout = (fn, ms) => setTimeout(fn, ms).unref();
     const file = (name, gone) => ({ name, slice: () => ({ gone }) });
     assert.deepEqual([...await E.unreadable([null, file('ok.jpg'), file('gone.jpg', true)])], ['gone.jpg']);
+    // Deleted after picking: Chrome says size 0 and an empty read succeeds.
+    assert.deepEqual([...await E.unreadable([{ ...file('deleted.jpg'), size: 0 }])], ['deleted.jpg']);
     delete ctx.FileReader;
     assert.deepEqual([...await E.unreadable([file('ok.jpg')])], [], 'no FileReader must not throw');
     assert.match(E.unreadableText(['gone.jpg']), /gone\.jpg/);
@@ -136,6 +138,32 @@ describe('submit errors say why', () => {
       assert.ok(listened.includes('submit'), 'the submit handler never attached');
     });
   }
+
+  test('each page has a complete stand-in for the helper, and it never refuses a photo', async () => {
+    for (const script of ['intake.js', 'consent.js']){
+      const m = read(script).match(/ERR = window\.BUKMUK_ERRORS \|\| (\{[\s\S]*?\n  \});/);
+      assert.ok(m, `${script} has no stand-in`);
+      const S = vm.runInNewContext(`(${m[1]})`);
+      assert.deepEqual(Object.keys(S).sort(), Object.keys(E).sort(), script);
+      assert.ok(S.imageExtOf({}));
+      assert.equal(S.imageRejection({}), null);
+      assert.equal(S.reasonFrom(400, ''), '');
+      assert.equal((await S.unreadable([{}])).length, 0);
+      assert.equal(S.unreadableText([]), '');
+    }
+  });
+
+  test('both pages show the reason, check for a lost file, and refuse a bad photo on picking', () => {
+    const story = read('intake.js'), consent = read('consent.js');
+    assert.match(story, /e\.reason = ERR\.reasonFrom\(res\.status, t\)/);
+    assert.match(story, /submitError\.textContent = reason \+/);
+    assert.match(consent, /new Error\(ERR\.reasonFrom\(res\.status, t\)/);
+    for (const s of [story, consent]) assert.match(s, /await ERR\.unreadable\(\[/);
+    assert.match(consent, /ERR\.imageRejection\(f\)/);
+    // the button is released only after the lost-file check has its answer
+    const c = story.slice(story.indexOf("log('submit failed:'"));
+    assert.ok(c.indexOf('await ERR.unreadable') < c.indexOf("removeAttribute('aria-busy')"));
+  });
 
   test('a page whose script never loaded cannot submit natively', () => {
     for (const [page, id] of [['index.html', 'intakeForm'], ['index.html', 'guardianForm'], ['consent.html', 'consentForm']]){

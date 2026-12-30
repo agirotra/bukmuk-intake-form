@@ -95,11 +95,14 @@
   // its hold on a picked file (moved, edited, or still in the cloud), and the
   // send then fails exactly like a lost connection.
   function unreadable(files){
-    // One byte is enough: the browser checks the file is still the one picked
-    // before it reads any of it. FileReader, because older iPhones lack
+    // One byte is enough for a file that changed: the browser checks it is still
+    // the one picked before reading any of it. A file that is gone altogether
+    // can report size 0, and reading nothing from it succeeds, so size 0 counts
+    // as unreadable by itself. FileReader, because older iPhones lack
     // file.arrayBuffer. A slow read counts as readable, so the parent is never
     // left waiting for the message.
     return Promise.all((files || []).filter(Boolean).map(function (f) {
+      if (f.size === 0) return f.name || 'a file';
       return new Promise(function (resolve) {
         setTimeout(function () { resolve(null); }, 3000);
         try {
