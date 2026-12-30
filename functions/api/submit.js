@@ -30,7 +30,18 @@ const MAX_ARTWORK = 8;                          // max drawings per submission
 const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;     // 2 MB JSON
 const MAX_STORY_WORDS = 10000;                 // hard ceiling on prose
 const MIN_STORY_WORDS = 30;                    // mirrors importer
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// 'jpg' | 'png' | 'webp', or '' to refuse. Mirrors imageExtOf in
+// submit-errors.js: a real type wins, and the file name is read only when the
+// phone sent no type, which some Android pickers do for an ordinary JPG.
+const IMAGE_MIME = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/pjpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const IMAGE_NAME = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp' };
+const IMAGE_CONTENT_TYPE = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+function imageExtOf(file){
+  const type = String((file && file.type) || '').toLowerCase().split(';')[0].trim();
+  if (type && type !== 'application/octet-stream') return IMAGE_MIME[type] || '';
+  const m = /\.([a-z0-9]+)$/i.exec(String((file && file.name) || '').trim());
+  return (m && IMAGE_NAME[m[1].toLowerCase()]) || '';
+}
 
 // A manuscript may arrive as a document instead of pasted prose. These are the
 // four formats the editor's ingest.js can actually parse (mammoth for .docx,
@@ -704,7 +715,7 @@ export async function onRequestPost({ request, env, waitUntil }){
   for (const [slot, f] of filesToCheck){
     if (!f) continue;
     if (typeof f === 'string') continue;
-    if (!ALLOWED_IMAGE_TYPES.has(f.type)){
+    if (!imageExtOf(f)){
       return json({ error: `${slot} must be JPEG, PNG, or WEBP` }, 400);
     }
     if (f.size > MAX_FILE_BYTES){
@@ -732,11 +743,10 @@ export async function onRequestPost({ request, env, waitUntil }){
     files: {},
   };
 
-  const extOf = (file) => file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
   async function putObject(objectKey, file, slot){
     if (env.INTAKE_FILES){
       await env.INTAKE_FILES.put(objectKey, file.stream(), {
-        httpMetadata: { contentType: file.type },
+        httpMetadata: { contentType: slot === 'storyFile' ? file.type : IMAGE_CONTENT_TYPE[imageExtOf(file)] },
         customMetadata: { submissionId: id, slot },
       });
     }
@@ -746,7 +756,7 @@ export async function onRequestPost({ request, env, waitUntil }){
   try {
     // Photo: single object at <id>/authorPhoto.<ext>.
     if (photoFile && typeof photoFile !== 'string'){
-      meta.files.authorPhoto = await putObject(`${id}/authorPhoto.${extOf(photoFile)}`, photoFile, 'authorPhoto');
+      meta.files.authorPhoto = await putObject(`${id}/authorPhoto.${imageExtOf(photoFile)}`, photoFile, 'authorPhoto');
     }
     // The manuscript, when it came as a document. Stored under its real
     // extension so the editor lands it at input/<slug>.<ext> and ingest.js
@@ -762,7 +772,7 @@ export async function onRequestPost({ request, env, waitUntil }){
     for (let i = 0; i < artworkFiles.length; i++){
       const f = artworkFiles[i];
       const label = i === 0 ? 'authorArtwork' : `authorArtwork-${i + 1}`;
-      meta.files.authorArtwork.push(await putObject(`${id}/${label}.${extOf(f)}`, f, 'authorArtwork'));
+      meta.files.authorArtwork.push(await putObject(`${id}/${label}.${imageExtOf(f)}`, f, 'authorArtwork'));
     }
 
     // Append file URLs back into the payload as additional fields so the

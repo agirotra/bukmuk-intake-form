@@ -189,7 +189,6 @@
   // Mirrors validateOnServer()'s consent-mode contract in
   // functions/api/submit.js. If this passes, the server accepts it.
   var MAX_FILE_BYTES = 15 * 1024 * 1024;
-  var ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp'];
 
   function fieldOf(el){ return el ? el.closest('.field') : null; }
 
@@ -253,7 +252,7 @@
     var photoEl = form.elements['authorPhoto'];
     var photoFile = photoEl && photoEl.files && photoEl.files[0];
     if (photoFile){
-      if (ALLOWED_IMAGE.indexOf(photoFile.type) === -1 || photoFile.size > MAX_FILE_BYTES){
+      if (!window.BUKMUK_ERRORS.imageExtOf(photoFile) || photoFile.size > MAX_FILE_BYTES){
         flag(photoEl);
       } else ok(photoEl);
     }
@@ -407,7 +406,8 @@
             ? 'This link is missing its access code. Please use the exact link we sent you, or write to helpdesk@bukmuk.com.'
             : 'This link is not valid any more. Please write to helpdesk@bukmuk.com and we will send you a fresh one.');
         }
-        throw new Error('We could not save that (' + res.status + '). ' + (t || '').slice(0, 200));
+        throw new Error(window.BUKMUK_ERRORS.reasonFrom(res.status, t)
+          || 'We could not save that just now. Please try again in a minute.');
       }
 
       var out = await res.json();
@@ -416,6 +416,14 @@
       var msg = (err && err.name === 'AbortError')
         ? 'That took too long. Your connection may have dropped. Nothing was saved, so please try again.'
         : (err && err.message) || 'Something went wrong.';
+      // A dropped connection and a photo the phone has let go of both arrive
+      // here as a TypeError reading "Failed to fetch". Say which one it is.
+      if (err && err.name === 'TypeError'){
+        var picked = form.elements['authorPhoto'];
+        var lost = await window.BUKMUK_ERRORS.unreadable([picked && picked.files && picked.files[0]]);
+        msg = lost.length ? window.BUKMUK_ERRORS.unreadableText(lost)
+          : 'The connection dropped. Please check your internet and try again.';
+      }
       submitError.textContent = msg + ' If it keeps happening, WhatsApp us on +91 81302 86286 and we will take it down by hand.';
       submitBtn.removeAttribute('aria-busy');
       submitBtn.textContent = 'Sign and send →';
