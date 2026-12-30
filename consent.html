@@ -57,7 +57,8 @@
           You have already sent us your child's story, so there is nothing to upload here. This page does the two things we still need in writing: your permission to publish, and your acceptance of our agreement. It takes about two minutes.
         </p>
 
-        <form id="consentForm" novalidate>
+        <!-- onsubmit: only felt when our script did not load. Without it the browser submits natively, which empties the form and puts the guardian's details in the address bar. -->
+        <form id="consentForm" novalidate onsubmit="document.getElementById('submitError').textContent='This page did not load fully, so nothing was sent. Please check your internet, reload the page and try again.'; return false">
 
           <!-- honeypot -->
           <div class="hp" aria-hidden="true">
@@ -321,6 +322,7 @@
 
 <script src="/consent-clauses.js?v=20260911-agreement"></script>
 <script src="/form-attention.js?v=20260911-attention"></script>
-<script src="/consent.js?v=20260911-attention" defer></script>
+<script src="/submit-errors.js?v=20261230-reasons"></script>
+<script src="/consent.js?v=20261230-reasons" defer></script>
 </body>
 </html>

@@ -74,7 +74,7 @@
 </section>
 
 <!-- ─── The form ───────────────────────────────────────────────────────── -->
-<form id="intakeForm" class="form-shell" novalidate>
+<form id="intakeForm" class="form-shell" novalidate onsubmit="return false">
 
   <!-- honeypot: bots fill this, humans don't see it -->
   <div class="hp" aria-hidden="true">
@@ -514,7 +514,8 @@
           This is the bit your child can't fill in for you. Please read each line; tick only what you actually agree to. Bukmuk publishes children's work on public platforms (including Amazon), so the consent has to be specific. To withdraw at any time before publication, email <a href="mailto:helpdesk@bukmuk.com" style="color:var(--blue)">helpdesk@bukmuk.com</a> and we'll remove the story and photo from our systems.
         </p>
 
-        <form id="guardianForm" novalidate>
+        <!-- onsubmit: only felt when our script did not load. Without it the browser submits natively, which empties the form and puts the guardian's details in the address bar. -->
+        <form id="guardianForm" novalidate onsubmit="document.getElementById('submitError').textContent='This page did not load fully, so nothing was sent. Please copy your story somewhere safe first, because this page has not saved it, then check your internet and reload.'; return false">
           <div class="row2">
             <div class="field" data-required>
               <label class="cap" for="guardianName">Your full name <span class="req">required</span></label>
@@ -666,6 +667,7 @@
 
 <script src="/consent-clauses.js?v=20260911-agreement"></script>
 <script src="/form-attention.js?v=20260911-attention"></script>
-<script src="/intake.js?v=20261005ages5to17" defer></script>
+<script src="/submit-errors.js?v=20261230-reasons"></script>
+<script src="/intake.js?v=20261230-reasons" defer></script>
 </body>
 </html>

@@ -189,7 +189,24 @@
   // Mirrors validateOnServer()'s consent-mode contract in
   // functions/api/submit.js. If this passes, the server accepts it.
   var MAX_FILE_BYTES = 15 * 1024 * 1024;
-  var ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp'];
+
+  // submit-errors.js only improves messages, so signing must work without it.
+  // The stand-in accepts any photo and leaves the judging to the server.
+  var ERR = window.BUKMUK_ERRORS || {
+    imageExtOf: function () { return 'jpg'; }, imageRejection: function () { return null; },
+    reasonFrom: function () { return ''; }, unreadable: function () { return Promise.resolve([]); }, unreadableText: function () { return ''; },
+  };
+
+  // Refuse a photo we cannot use the moment it is picked, not after Send.
+  // Reading its size here also pins the file, so one deleted later is noticed.
+  var photoInput = form.elements['authorPhoto'];
+  if (photoInput) photoInput.addEventListener('change', function () {
+    var f = photoInput.files && photoInput.files[0];
+    var why = !f ? null
+      : f.size > MAX_FILE_BYTES ? 'That photo is over 15 MB. Please pick a smaller one, or send it to us on WhatsApp.'
+      : ERR.imageRejection(f);
+    if (why){ alert(why); photoInput.value = ''; }
+  });
 
   function fieldOf(el){ return el ? el.closest('.field') : null; }
 
@@ -253,7 +270,7 @@
     var photoEl = form.elements['authorPhoto'];
     var photoFile = photoEl && photoEl.files && photoEl.files[0];
     if (photoFile){
-      if (ALLOWED_IMAGE.indexOf(photoFile.type) === -1 || photoFile.size > MAX_FILE_BYTES){
+      if (!ERR.imageExtOf(photoFile) || photoFile.size > MAX_FILE_BYTES){
         flag(photoEl);
       } else ok(photoEl);
     }
@@ -369,10 +386,11 @@
     var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var MAX_ATTEMPTS = 3;
 
+    var photoFile = null;
     try {
       var photoEl = form.elements['authorPhoto'];
       var wantsPhoto = (photoBox && photoBox.checked) || (promoBox && promoBox.checked);
-      var photoFile = (wantsPhoto && photoEl && photoEl.files) ? photoEl.files[0] : null;
+      photoFile = (wantsPhoto && photoEl && photoEl.files) ? photoEl.files[0] : null;
 
       var res;
       for (var attempt = 1; attempt <= MAX_ATTEMPTS; attempt++){
@@ -407,7 +425,8 @@
             ? 'This link is missing its access code. Please use the exact link we sent you, or write to helpdesk@bukmuk.com.'
             : 'This link is not valid any more. Please write to helpdesk@bukmuk.com and we will send you a fresh one.');
         }
-        throw new Error('We could not save that (' + res.status + '). ' + (t || '').slice(0, 200));
+        throw new Error(ERR.reasonFrom(res.status, t)
+          || 'We could not save that just now. Please try again in a minute.');
       }
 
       var out = await res.json();
@@ -416,7 +435,15 @@
       var msg = (err && err.name === 'AbortError')
         ? 'That took too long. Your connection may have dropped. Nothing was saved, so please try again.'
         : (err && err.message) || 'Something went wrong.';
-      submitError.textContent = msg + ' If it keeps happening, WhatsApp us on +91 81302 86286 and we will take it down by hand.';
+      // A dropped connection and a photo the phone has let go of both arrive
+      // here as a TypeError reading "Failed to fetch". Say which one it is.
+      if (err && err.name === 'TypeError'){
+        var lost = await ERR.unreadable([photoFile]);
+        msg = lost.length ? ERR.unreadableText(lost)
+          : 'The connection dropped. Please check your internet and try again.';
+      }
+      submitError.textContent = /WhatsApp/.test(msg) ? msg
+        : msg + ' If it keeps happening, WhatsApp us on +91 81302 86286 and we will take it down by hand.';
       submitBtn.removeAttribute('aria-busy');
       submitBtn.textContent = 'Sign and send →';
     } finally {

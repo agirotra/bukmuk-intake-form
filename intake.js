@@ -176,7 +176,13 @@
       ? 'We cannot read that story file: ' + known + ', then attach it again.'
       : 'The story file needs to be a .docx, .pdf, .txt or .md document.';
   }
-  const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+  // submit-errors.js, loaded before this file. It only improves messages, so
+  // the form must work without it: on a weak connection one script can fail
+  // alone. The stand-in accepts any photo and leaves the judging to the server.
+  const ERR = window.BUKMUK_ERRORS || {
+    imageExtOf: () => 'jpg', imageRejection: () => null,
+    reasonFrom: () => '', unreadable: async () => [], unreadableText: () => '',
+  };
   let saveTimer = null;
   let submitted = false;
 
@@ -461,7 +467,7 @@
       const incoming = Array.from(fileList || []);
       let rejectedType = 0, rejectedSize = 0, overflow = 0;
       for (const f of incoming){
-        if (f.type && ALLOWED_IMAGE_TYPES.indexOf(f.type) === -1){ rejectedType++; continue; }
+        if (!ERR.imageExtOf(f)){ rejectedType++; continue; }
         if (f.size > MAX_FILE_BYTES){ rejectedSize++; continue; }
         if (fileBlobs[slot].some(g => sameFile(g, f))) continue; // dedup
         if (fileBlobs[slot].length >= MAX_ARTWORK){ overflow++; continue; }
@@ -486,7 +492,7 @@
       dropEl.addEventListener(evt, () => { dropEl.classList.remove('drag-over'); }));
   }
 
-  attachDropzone($('#authorPhotoDrop'), $('#authorPhoto'), 'authorPhoto');
+  attachDropzone($('#authorPhotoDrop'), $('#authorPhoto'), 'authorPhoto', { reject: ERR.imageRejection });
 
   // The story's second carrier. Same dropzone, different accept list, and a
   // refusal that tells the family how to produce a file we can read.
@@ -926,7 +932,9 @@
           e.userFacing = true;
           throw e;
         }
-        throw new Error(t || `submission failed (${res.status})`);
+        const e = new Error(t || `submission failed (${res.status})`);
+        e.reason = ERR.reasonFrom(res.status, t);
+        throw e;
       }
       const json = await res.json().catch(() => ({}));
       log('json parsed, reference=', json.reference);
@@ -953,6 +961,14 @@
       clearInterval(counterTimer);
       clearTimeout(timeoutTimer);
       log('submit failed:', err && err.message);
+      // The button stays busy until there is a message to show, so nobody
+      // presses it again into a silent page.
+      const isTimeout = err && err.name === 'AbortError';
+      let reason = (err && err.reason) || '';
+      if (!reason && !isTimeout && !(err && err.userFacing)){
+        const lost = await ERR.unreadable([fileBlobs.authorPhoto, fileBlobs.storyFile, ...fileBlobs.authorArtwork]);
+        if (lost.length) reason = ERR.unreadableText(lost);
+      }
       submitBtn.removeAttribute('aria-busy');
       submitBtn.textContent = 'Send to Bukmuk →';
       // A clear, user-facing reason (e.g. wrong workshop code) , show it as-is
@@ -968,7 +984,14 @@
         setSaveTag('error', 'Check your workshop code');
         return;
       }
-      const isTimeout = err && err.name === 'AbortError';
+      // Say the real reason when there is one. "Try again" is only for the
+      // failures where trying again can work.
+      if (reason){
+        submitError.textContent = reason + ' Your typed answers are still saved in this browser.';
+        submitError.style.color = 'var(--err)';
+        setSaveTag('error', 'Not sent; saved locally');
+        return;
+      }
       submitError.textContent = isTimeout
         ? "Submission is taking longer than usual. Your story is still saved in this browser. Please check your internet and try again, or email helpdesk@bukmuk.com."
         : "Couldn't send right now. Your story is still saved in this browser. Please try again in a minute, or email helpdesk@bukmuk.com.";
